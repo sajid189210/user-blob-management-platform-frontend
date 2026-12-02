@@ -1,6 +1,6 @@
-@if (connectionState() === 'connected') {
-  <router-outlet />
-} @else {
+<router-outlet />
+
+@if (connectionState() !== 'connected') {
   <main class="connection-page">
     <section class="connection-card" [attr.aria-busy]="connectionState() === 'checking'">
       <div class="brand-mark" aria-hidden="true">B</div>
@@ -12,7 +12,7 @@
       } @else {
         <div class="connection-error-icon" aria-hidden="true">!</div>
         <h1>Unable to connect</h1>
-        <p>The server or database is unavailable. Check your connection and try again.</p>
+        <p>We couldn't reach the server or restore your session. Check your connection and try again.</p>
         <button type="button" (click)="retryConnection()">Try again</button>
       }
     </section>

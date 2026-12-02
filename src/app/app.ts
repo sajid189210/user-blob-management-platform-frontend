@@ -1,7 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router, RouterOutlet } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { catchError, map, of, switchMap, tap, timeout } from 'rxjs';
+import { catchError, map, of, switchMap, tap, timeout, throwError } from 'rxjs';
 import { AuthService } from './core/service/auth.service';
 import { HealthService } from './core/service/health.service';
 import { loginSuccess } from './store/auth/auth.actions';
@@ -17,7 +18,9 @@ export class App implements OnInit {
 
   private readonly healthService = inject(HealthService);
   private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly store = inject(Store);
+  private hasStartedRouter = false;
 
   ngOnInit(): void {
     this.connectToServer();
@@ -40,11 +43,22 @@ export class App implements OnInit {
             accessToken: res.data.accessToken,
           }));
         }),
-        catchError(() => of(null)),
+        catchError((error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            return of(null);
+          }
+          return throwError(() => error);
+        }),
         map(() => 'connected' as const),
       )),
     ).subscribe({
-      next: (state) => this.connectionState.set(state),
+      next: (state) => {
+        this.connectionState.set(state);
+        if (!this.hasStartedRouter) {
+          this.hasStartedRouter = true;
+          this.router.initialNavigation();
+        }
+      },
       error: () => this.connectionState.set('error'),
     });
   }

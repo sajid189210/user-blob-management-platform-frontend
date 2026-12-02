@@ -15,7 +15,7 @@ const TYPE_LABELS = 'JPEG, PNG, WebP or GIF';
   templateUrl: './post-form-modal.html',
   styleUrl: './post-form-modal.scss',
 }) 
-export class PostFormModal implements OnChanges { 
+export class PostFormModal implements OnInit {
   @Input() post?: IPost;
   @Output() closeModal = new EventEmitter<void>();
   @Output() saved = new EventEmitter<void>();
@@ -133,11 +133,11 @@ export class PostFormModal implements OnChanges {
       }
 
       if (this.isEdit) {
-        await firstValueFrom(this._postService.updatePost(this.post!.id, formData));
-        this._notification.success('Post updated successfully.');
+        await firstValueFrom(this.postService.updatePost(this.post!.id, formData));
+        this.notification.success('Post updated successfully.');
       } else {
-        await firstValueFrom(this._postService.createPost(formData));
-        this._notification.success('Post created successfully.');
+        await firstValueFrom(this.postService.createPost(formData));
+        this.notification.success('Post created successfully.');
       }
 
       this.saved.emit();

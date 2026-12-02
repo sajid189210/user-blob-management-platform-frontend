@@ -1,4 +1,4 @@
-import { HttpEvent, HttpInterceptorFn, HttpRequest, HttpHandlerFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpRequest, HttpHandlerFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Router } from '@angular/router';
@@ -8,26 +8,13 @@ import { NotificationService } from '../service/notification.service';
 import { loginSuccess, logout } from '../../store/auth/auth.actions';
 import { getHttpErrorMessage } from './http-error-message';
 import { selectAccessToken } from '../../store/auth/auth.selectors';
-import { AuthState } from '../../store/auth/auth.state';
-import { selectAccessToken } from '../../store/auth/auth.selectors';
-
-const ERROR_MESSAGES: Record<number, string> = {
-  400: 'Invalid request. Please check your input.',
-  403: 'You do not have permission to perform this action.',
-  404: 'The requested resource was not found.',
-  409: 'This resource already exists.',
-  422: 'The provided data is invalid.',
-  429: 'Too many requests. Please try again later.',
-  500: 'Something went wrong. Please try again later.',
-  502: 'Server is temporarily unavailable. Please try again.',
-  503: 'Server is temporarily unavailable. Please try again.',
-};
+import { IAuthState } from '../../store/auth/auth.state';
 
 let isRefreshing = false;
 const refreshSubject = new BehaviorSubject<boolean | null>(null);
 
 function refreshTokens(
-  store: Store<{ auth: AuthState }>,
+  store: Store<{ auth: IAuthState }>,
   authService: AuthService,
   router: Router,
   notification: NotificationService,
@@ -37,19 +24,23 @@ function refreshTokens(
 
   return authService.refreshToken().pipe(
     switchMap((res) => {
-      isRefreshing = false;
       store.dispatch(loginSuccess({ user: res.data.user, accessToken: res.data.accessToken }));
+      isRefreshing = false;
       refreshSubject.next(true);
       return [true];
     }),
-    catchError((refreshErr) => {
+    catchError((refreshError: unknown) => {
       isRefreshing = false;
-      authService.logout().subscribe({ error: () => { } });
-      store.dispatch(logout());
-      router.navigate(['/login']);
-      notification.error('Session expired. Please log in again.');
       refreshSubject.next(false);
-      return throwError(() => new Error('Session expired'));
+
+      if (refreshError instanceof HttpErrorResponse && refreshError.status === 401) {
+        authService.logout().subscribe({ error: () => { } });
+        store.dispatch(logout());
+        router.navigate(['/login']);
+      }
+
+      notification.error(getHttpErrorMessage(refreshError));
+      return throwError(() => refreshError);
     }),
   );
 }
@@ -57,7 +48,7 @@ function refreshTokens(
 function retryWithNewToken(
   req: HttpRequest<unknown>,
   next: HttpHandlerFn,
-  store: Store<{ auth: AuthState }>,
+  store: Store<{ auth: IAuthState }>,
 ): Observable<HttpEvent<unknown>> {
   return store.select(selectAccessToken).pipe(
     take(1),
@@ -69,7 +60,7 @@ function retryWithNewToken(
 }
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
-  const store = inject(Store<{ auth: AuthState }>);
+  const store = inject(Store<{ auth: IAuthState }>);
   const router = inject(Router);
   const authService = inject(AuthService);
   const notification = inject(NotificationService);
@@ -95,12 +86,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             if (result) {
               return retryWithNewToken(req, next, store);
             }
-return throwError(() => new Error('Authentication failed'));
+            return throwError(() => new Error('Authentication failed'));
           }),
         );
       }
 
-      if (!req.url.endsWith('/health')) {
+      if (!req.url.endsWith('/health') && !req.url.includes('/auth/refresh-token')) {
         notification.error(getHttpErrorMessage(err));
       }
       return throwError(() => err);

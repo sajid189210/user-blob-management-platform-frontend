@@ -33,6 +33,11 @@ export class Home implements OnInit {
   ngOnInit(): void {
     this._store.select(state => state.auth.user).subscribe(user => {
       this.currentUserId = user?.id ?? '';
+      if (this.currentUserId) {
+        void this.fetchLikedIds();
+      } else {
+        this.likedIds.set(new Set());
+      }
     });
 
     this._route.queryParams.subscribe(params => {
@@ -40,7 +45,6 @@ export class Home implements OnInit {
       this.fetchPosts();
     });
 
-   if (this.currentUserId) await this.fetchLikedIds();
   }
 
   protected isLiked(postId: string): boolean {
