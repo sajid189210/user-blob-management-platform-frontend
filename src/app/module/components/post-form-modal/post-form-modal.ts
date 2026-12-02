@@ -143,9 +143,8 @@ export class PostFormModal implements OnInit {
       }
 
       this.saved.emit();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      this.notification.error(message || (this.isEdit ? 'Failed to update post.' : 'Failed to create post.'));
+    } catch {
+      return;
     } finally {
       this.submitting = false;
     }

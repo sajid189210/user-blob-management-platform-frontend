@@ -8,6 +8,7 @@ import { PostFormModal } from '../post-form-modal/post-form-modal';
 import { PostService } from '../../../core/service/post.service';
 import { NotificationService } from '../../../core/service/notification.service';
 import { IPost } from '../../../core/interface/post.interface';
+import { getHttpErrorMessage } from '../../../core/interceptors/http-error-message';
 
 @Component({
   selector: 'app-my-posts',
@@ -22,26 +23,38 @@ export class MyPosts implements OnInit {
 
   protected posts = signal<IPost[]>([]);
   protected loading = signal(true);
+  protected loadError = signal('');
+  private userId = '';
   protected activeTab: 'published' | 'draft' = 'published';
   protected showModal = false;
   protected editingPost: IPost | undefined;
 
   async ngOnInit(): Promise<void> {
-    let userId = '';
     this._store.select(state => state.auth.user).subscribe(user => {
-      if (user) userId = user.id;
+      if (user) this.userId = user.id;
     });
 
-    if (!userId) {
+    if (!this.userId) {
       this.loading.set(false);
       return;
     }
 
+    await this.loadPosts();
+  }
+
+  protected async retryLoad(): Promise<void> {
+    if (!this.userId) return;
+    this.loading.set(true);
+    await this.loadPosts();
+  }
+
+  private async loadPosts(): Promise<void> {
     try {
-      const res = await firstValueFrom(this._postService.getPostsByAuthorId(userId));
+      const res = await firstValueFrom(this._postService.getPostsByAuthorId(this.userId));
       this.posts.set(res?.data || []);
-    } catch {
-      this.posts.set([]);
+      this.loadError.set('');
+    } catch (error: unknown) {
+      this.loadError.set(getHttpErrorMessage(error));
     } finally {
       this.loading.set(false);
     }
@@ -87,23 +100,19 @@ export class MyPosts implements OnInit {
       this._notification.success('Post deleted successfully.');
       this.posts.set(this.posts().filter(p => p.id !== id));
     } catch {
-      this._notification.error('Failed to delete post.');
+      return;
     }
   }
 
   private async refreshPosts(): Promise<void> {
-    let userId = '';
-    this._store.select(state => state.auth.user).subscribe(user => {
-      if (user) userId = user.id;
-    });
-
-    if (!userId) return;
+    if (!this.userId) return;
 
     try {
-      const res = await firstValueFrom(this._postService.getPostsByAuthorId(userId));
+      const res = await firstValueFrom(this._postService.getPostsByAuthorId(this.userId));
       this.posts.set(res?.data || []);
-    } catch {
-      this.posts.set([]);
+      this.loadError.set('');
+    } catch (error: unknown) {
+      this.loadError.set(getHttpErrorMessage(error));
     }
   }
 }
