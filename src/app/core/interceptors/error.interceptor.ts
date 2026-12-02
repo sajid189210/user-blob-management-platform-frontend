@@ -9,6 +9,19 @@ import { loginSuccess, logout } from '../../store/auth/auth.actions';
 import { getHttpErrorMessage } from './http-error-message';
 import { selectAccessToken } from '../../store/auth/auth.selectors';
 import { AuthState } from '../../store/auth/auth.state';
+import { selectAccessToken } from '../../store/auth/auth.selectors';
+
+const ERROR_MESSAGES: Record<number, string> = {
+  400: 'Invalid request. Please check your input.',
+  403: 'You do not have permission to perform this action.',
+  404: 'The requested resource was not found.',
+  409: 'This resource already exists.',
+  422: 'The provided data is invalid.',
+  429: 'Too many requests. Please try again later.',
+  500: 'Something went wrong. Please try again later.',
+  502: 'Server is temporarily unavailable. Please try again.',
+  503: 'Server is temporarily unavailable. Please try again.',
+};
 
 let isRefreshing = false;
 const refreshSubject = new BehaviorSubject<boolean | null>(null);
@@ -31,12 +44,12 @@ function refreshTokens(
     }),
     catchError((refreshErr) => {
       isRefreshing = false;
-      authService.logout().subscribe({ error: () => {} });
+      authService.logout().subscribe({ error: () => { } });
       store.dispatch(logout());
       router.navigate(['/login']);
       notification.error('Session expired. Please log in again.');
       refreshSubject.next(false);
-      return throwError(() => refreshErr);
+      return throwError(() => new Error('Session expired'));
     }),
   );
 }
@@ -82,7 +95,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             if (result) {
               return retryWithNewToken(req, next, store);
             }
-            return throwError(() => err);
+return throwError(() => new Error('Authentication failed'));
           }),
         );
       }

@@ -14,10 +14,10 @@ const TYPE_LABELS = 'JPEG, PNG, WebP or GIF';
   imports: [FormsModule],
   templateUrl: './post-form-modal.html',
   styleUrl: './post-form-modal.scss',
-})
-export class PostFormModal implements OnInit {
+}) 
+export class PostFormModal implements OnChanges { 
   @Input() post?: IPost;
-  @Output() close = new EventEmitter<void>();
+  @Output() closeModal = new EventEmitter<void>();
   @Output() saved = new EventEmitter<void>();
 
   protected title = '';
@@ -133,11 +133,11 @@ export class PostFormModal implements OnInit {
       }
 
       if (this.isEdit) {
-        await firstValueFrom(this.postService.updatePost(this.post!.id, formData));
-        this.notification.success('Post updated successfully.');
+        await firstValueFrom(this._postService.updatePost(this.post!.id, formData));
+        this._notification.success('Post updated successfully.');
       } else {
-        await firstValueFrom(this.postService.createPost(formData));
-        this.notification.success('Post created successfully.');
+        await firstValueFrom(this._postService.createPost(formData));
+        this._notification.success('Post created successfully.');
       }
 
       this.saved.emit();
@@ -150,7 +150,7 @@ export class PostFormModal implements OnInit {
 
   protected onBackdropClick(event: MouseEvent): void {
     if ((event.target as HTMLElement).classList.contains('modal-backdrop')) {
-      this.close.emit();
+      this.closeModal.emit();
     }
   }
 }
