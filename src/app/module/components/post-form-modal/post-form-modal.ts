@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, OnInit } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnInit, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { IPost, PostStatusType } from '../../../core/interface/post.interface';
@@ -30,20 +30,18 @@ export class PostFormModal implements OnInit {
   protected submitting = false;
   protected imageError = '';
 
+  private readonly postService = inject(PostService);
+  private readonly notification = inject(NotificationService);
+
   protected get isEdit(): boolean {
     return !!this.post;
   }
-
-  constructor(
-    private postService: PostService,
-    private notification: NotificationService,
-  ) { }
 
   ngOnInit(): void {
     if (this.post) {
       this.title = this.post.title;
       this.body = this.post.body;
-      this.imageUrl = this.post.imageUrl || '';
+      this.imageUrl = this.post.imageUrl ?? '';
       this.status = this.post.status;
       this.tags = this.post.tags.join(', ');
     }

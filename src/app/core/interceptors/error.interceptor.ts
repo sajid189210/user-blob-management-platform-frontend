@@ -87,7 +87,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         );
       }
 
-      notification.error(getHttpErrorMessage(err));
+      if (!req.url.endsWith('/health')) {
+        notification.error(getHttpErrorMessage(err));
+      }
       return throwError(() => err);
     }),
   );
