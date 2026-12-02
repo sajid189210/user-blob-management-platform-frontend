@@ -1,4 +1,4 @@
-import { HttpInterceptorFn, HttpRequest, HttpHandlerFn, HttpEvent } from '@angular/common/http';
+import { HttpEvent, HttpInterceptorFn, HttpRequest, HttpHandlerFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Router } from '@angular/router';
@@ -6,6 +6,9 @@ import { BehaviorSubject, catchError, filter, Observable, switchMap, take, throw
 import { AuthService } from '../service/auth.service';
 import { NotificationService } from '../service/notification.service';
 import { loginSuccess, logout } from '../../store/auth/auth.actions';
+import { getHttpErrorMessage } from './http-error-message';
+import { selectAccessToken } from '../../store/auth/auth.selectors';
+import { AuthState } from '../../store/auth/auth.state';
 import { selectAccessToken } from '../../store/auth/auth.selectors';
 
 const ERROR_MESSAGES: Record<number, string> = {
@@ -23,7 +26,12 @@ const ERROR_MESSAGES: Record<number, string> = {
 let isRefreshing = false;
 const refreshSubject = new BehaviorSubject<boolean | null>(null);
 
-function refreshTokens(store: Store, authService: AuthService, router: Router, notification: NotificationService): Observable<boolean> {
+function refreshTokens(
+  store: Store<{ auth: AuthState }>,
+  authService: AuthService,
+  router: Router,
+  notification: NotificationService,
+): Observable<boolean> {
   isRefreshing = true;
   refreshSubject.next(null);
 
@@ -46,15 +54,22 @@ function refreshTokens(store: Store, authService: AuthService, router: Router, n
   );
 }
 
-function retryWithNewToken(req: HttpRequest<unknown>, next: HttpHandlerFn, store: Store): Observable<HttpEvent<unknown>> {
-  let token = '';
-  store.select(selectAccessToken).pipe(take(1)).subscribe(t => token = t!);
-  const cloned = req.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
-  return next(cloned);
+function retryWithNewToken(
+  req: HttpRequest<unknown>,
+  next: HttpHandlerFn,
+  store: Store<{ auth: AuthState }>,
+): Observable<HttpEvent<unknown>> {
+  return store.select(selectAccessToken).pipe(
+    take(1),
+    switchMap((token) => {
+      const cloned = req.clone({ setHeaders: { Authorization: `Bearer ${token ?? ''}` } });
+      return next(cloned);
+    }),
+  );
 }
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
-  const store = inject(Store);
+  const store = inject(Store<{ auth: AuthState }>);
   const router = inject(Router);
   const authService = inject(AuthService);
   const notification = inject(NotificationService);
@@ -65,6 +80,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         && !req.url.includes('/auth/login')
         && !req.url.includes('/auth/signup')
         && !req.url.includes('/auth/refresh-token')
+        && !req.url.includes('/auth/logout')
       ) {
         if (!isRefreshing) {
           return refreshTokens(store, authService, router, notification).pipe(
@@ -84,12 +100,9 @@ return throwError(() => new Error('Authentication failed'));
         );
       }
 
-      const status = err.status;
-      let message = err.error?.message ?? err.message;
-      if (!message || status >= 500) {
-        message = ERROR_MESSAGES[status] ?? 'An unexpected error occurred.';
+      if (!req.url.endsWith('/health')) {
+        notification.error(getHttpErrorMessage(err));
       }
-      notification.error(message);
       return throwError(() => err);
     }),
   );

@@ -7,8 +7,8 @@ import { Footer } from '../../partials/footer/footer';
 import { PostCard } from '../post-card/post-card';
 import { PostFormModal } from '../post-form-modal/post-form-modal';
 import { PostService } from '../../../core/service/post.service';
-import { NotificationService } from '../../../core/service/notification.service';
 import { IPost } from '../../../core/interface/post.interface';
+import { getHttpErrorMessage } from '../../../core/interceptors/http-error-message';
 
 @Component({
   selector: 'app-home',
@@ -18,12 +18,12 @@ import { IPost } from '../../../core/interface/post.interface';
 })
 export class Home implements OnInit {
   private readonly _postService = inject(PostService);
-  private readonly _notification = inject(NotificationService);
   private readonly _store = inject(Store<{ auth: { user: { id: string; name: string; email: string } | null } }>);
   private readonly _route = inject(ActivatedRoute);
 
   protected posts = signal<IPost[]>([]);
   protected loading = signal(true);
+  protected loadError = signal('');
   protected likedIds = signal<Set<string>>(new Set());
   protected currentUserId = '';
   protected searchQuery = '';
@@ -32,7 +32,7 @@ export class Home implements OnInit {
 
   ngOnInit(): void {
     this._store.select(state => state.auth.user).subscribe(user => {
-      if (user) this.currentUserId = user.id;
+      this.currentUserId = user?.id ?? '';
     });
 
     this._route.queryParams.subscribe(params => {
@@ -40,7 +40,7 @@ export class Home implements OnInit {
       this.fetchPosts();
     });
 
-    this.fetchLikedIds();
+   if (this.currentUserId) await this.fetchLikedIds();
   }
 
   protected isLiked(postId: string): boolean {
@@ -49,6 +49,7 @@ export class Home implements OnInit {
 
   protected async fetchPosts(): Promise<void> {
     this.loading.set(true);
+    this.loadError.set('');
     try {
       if (this.searchQuery) {
         const res = await firstValueFrom(this._postService.searchPosts(this.searchQuery));
@@ -57,8 +58,9 @@ export class Home implements OnInit {
         const res = await firstValueFrom(this._postService.getAllPublishedPosts());
         this.posts.set(res?.data || []);
       }
-    } catch {
+    } catch (error: unknown) {
       this.posts.set([]);
+      this.loadError.set(getHttpErrorMessage(error));
     } finally {
       this.loading.set(false);
     }
@@ -82,7 +84,7 @@ export class Home implements OnInit {
         this.posts.update(list => list.map(p => p.id === postId ? { ...p, likes: data.likes } : p));
       }
     } catch {
-      this._notification.error('Failed to toggle like');
+      return;
     }
   }
 

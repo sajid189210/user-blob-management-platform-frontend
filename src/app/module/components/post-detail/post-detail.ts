@@ -9,6 +9,7 @@ import { PostFormModal } from '../post-form-modal/post-form-modal';
 import { PostService } from '../../../core/service/post.service';
 import { NotificationService } from '../../../core/service/notification.service';
 import { IPost } from '../../../core/interface/post.interface';
+import { getHttpErrorMessage } from '../../../core/interceptors/http-error-message';
 
 @Component({
   selector: 'app-post-detail',
@@ -26,6 +27,7 @@ export class PostDetail implements OnInit {
   protected post: IPost | null = null;
   protected loading = signal(true);
   protected error = signal(false);
+  protected errorMessage = 'This post could not be found or loaded.';
   protected currentUserId = '';
   protected isLiked = false;
   protected showModal = false;
@@ -43,20 +45,25 @@ export class PostDetail implements OnInit {
     try {
       const id = this._route.snapshot.paramMap.get('id');
       if (!id) {
+        this.errorMessage = 'The post link is invalid.';
         this.error.set(true);
         return;
       }
 
-      const [postRes, likedRes] = await Promise.all([
-        firstValueFrom(this._postService.getPostById(id)),
-        firstValueFrom(this._postService.getLikedIds()).catch(() => ({ data: [] as string[] })),
-      ]);
+      const postRequest = firstValueFrom(this._postService.getPostById(id));
+      const likedRequest = this.currentUserId
+        ? firstValueFrom(this._postService.getLikedIds()).catch(() => ({ data: [] as string[] }))
+        : Promise.resolve({ data: [] as string[] });
+      const [postRes, likedRes] = await Promise.all([postRequest, likedRequest]);
 
       this.post = postRes?.data ?? null;
-      this.isLiked = (likedRes?.data ?? []).includes(id);
-      if (!this.post) this.error.set(true);
-    } catch (e) {
-      console.error('Failed to load post:', e);
+      this.isLiked = (likedRes?.data || []).includes(id);
+      if (!this.post) {
+        this.errorMessage = 'This post could not be found. It may have been removed.';
+        this.error.set(true);
+      }
+    } catch (error: unknown) {
+      this.errorMessage = getHttpErrorMessage(error);
       this.error.set(true);
     } finally {
       this.loading.set(false);
@@ -85,7 +92,7 @@ export class PostDetail implements OnInit {
         this.post = { ...this.post, likes: data.likes };
       }
     } catch {
-      this._notification.error('Failed to toggle like');
+      return;
     }
   }
 
@@ -107,7 +114,7 @@ export class PostDetail implements OnInit {
       const res = await firstValueFrom(this._postService.getPostById(id));
       this.post = res?.data ?? null;
     } catch {
-      this._notification.error('Failed to refresh post.');
+      return;
     }
   }
 
@@ -120,7 +127,7 @@ export class PostDetail implements OnInit {
       this._notification.success('Post deleted successfully.');
       this._router.navigate(['/home']);
     } catch {
-      this._notification.error('Failed to delete post.');
+      return;
     }
   }
 }

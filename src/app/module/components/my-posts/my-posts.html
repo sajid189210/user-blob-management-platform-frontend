@@ -66,6 +66,15 @@
         </div>
       }
     </div>
+  } @else if (loadError()) {
+    <div class="flex flex-col items-center justify-center py-20">
+      <h3 class="text-xl font-semibold text-gray-900 mb-2">Couldn't load your posts</h3>
+      <p class="text-gray-500 text-sm mb-6">{{ loadError() }}</p>
+      <button type="button" (click)="retryLoad()"
+        class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700">
+        Try again
+      </button>
+    </div>
   } @else if (posts().length === 0) {
     <div class="flex flex-col items-center justify-center py-20">
       <div class="flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 mb-6">

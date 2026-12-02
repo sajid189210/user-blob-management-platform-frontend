@@ -6,8 +6,8 @@ import { Header } from '../../partials/header/header';
 import { Footer } from '../../partials/footer/footer';
 import { PostCard } from '../post-card/post-card';
 import { PostService } from '../../../core/service/post.service';
-import { NotificationService } from '../../../core/service/notification.service';
 import { IPost } from '../../../core/interface/post.interface';
+import { getHttpErrorMessage } from '../../../core/interceptors/http-error-message';
 
 @Component({
   selector: 'app-liked',
@@ -17,12 +17,12 @@ import { IPost } from '../../../core/interface/post.interface';
 })
 export class Liked implements OnInit {
   private readonly _postService = inject(PostService);
-  private readonly _notification = inject(NotificationService);
   private readonly _store = inject(Store<{ auth: { user: { id: string; name: string; email: string } | null } }>);
 
   protected posts = signal<IPost[]>([]);
   protected likedIds = signal<Set<string>>(new Set());
   protected loading = signal(true);
+  protected loadError = signal('');
   protected currentUserId = '';
 
   ngOnInit(): void {
@@ -37,16 +37,23 @@ export class Liked implements OnInit {
   }
 
   protected async fetchLiked(): Promise<void> {
+    this.loadError.set('');
     try {
       const res = await firstValueFrom(this._postService.getLikedPosts());
       const items = res?.data || [];
       this.posts.set(items);
       this.likedIds.set(new Set(items.map(p => p.id)));
-    } catch {
+    } catch (error: unknown) {
       this.posts.set([]);
+      this.loadError.set(getHttpErrorMessage(error));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected async retryLoad(): Promise<void> {
+    this.loading.set(true);
+    await this.fetchLiked();
   }
 
   protected async onToggleLike(postId: string): Promise<void> {
@@ -59,7 +66,7 @@ export class Liked implements OnInit {
         this.posts.update(list => list.filter(p => updatedLiked.has(p.id)));
       }
     } catch {
-      this._notification.error('Failed to toggle like');
+      return;
     }
   }
 }

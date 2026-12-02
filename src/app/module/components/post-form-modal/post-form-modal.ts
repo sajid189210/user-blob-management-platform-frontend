@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, OnChanges, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnInit, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { IPost, PostStatusType } from '../../../core/interface/post.interface';
@@ -30,14 +30,14 @@ export class PostFormModal implements OnChanges {
   protected submitting = false;
   protected imageError = '';
 
+  private readonly postService = inject(PostService);
+  private readonly notification = inject(NotificationService);
+
   protected get isEdit(): boolean {
     return !!this.post;
   }
 
-  private readonly _postService = inject(PostService);
-  private readonly _notification = inject(NotificationService);
-
-  ngOnChanges(_changes: SimpleChanges): void {
+  ngOnInit(): void {
     if (this.post) {
       this.title = this.post.title;
       this.body = this.post.body;
@@ -141,9 +141,8 @@ export class PostFormModal implements OnChanges {
       }
 
       this.saved.emit();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      this._notification.error(message || (this.isEdit ? 'Failed to update post.' : 'Failed to create post.'));
+    } catch {
+      return;
     } finally {
       this.submitting = false;
     }
